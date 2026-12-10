@@ -1,6 +1,7 @@
 package landmarker.ui;
 
 import landmarker.geom.Measure;
+import landmarker.io.ImageInfo;
 import landmarker.io.TpsReader;
 import landmarker.io.TpsWriter;
 import landmarker.model.Point2D;
@@ -540,6 +541,15 @@ public class MainFrame extends JFrame {
         return img;
     }
 
+    /**
+     * Height in pixels of s's image, or -1 if it can't be read. Reads only the file's header (unless the
+     * image is already loaded), so flipping Y on open/save doesn't decode every image in the project.
+     */
+    private int imageHeight(Specimen s) {
+        BufferedImage loaded = images.get(s);
+        return loaded != null ? loaded.getHeight() : ImageInfo.height(imageFiles.get(s));
+    }
+
     private void removeSpecimen() {
         Specimen s = current();
         if (s == null) return;
@@ -612,8 +622,8 @@ public class MainFrame extends JFrame {
                     imageFiles.put(s, img);
                 }
                 if (flipY.isSelected()) {
-                    BufferedImage img = loadImage(s);
-                    if (img != null) TpsReader.flipY(s, img.getHeight());
+                    int h = imageHeight(s);
+                    if (h >= 0) TpsReader.flipY(s, h);
                     else warnings.add("Image missing for " + s + "; Y not flipped");
                 }
                 specimens.addElement(s);
@@ -656,8 +666,8 @@ public class MainFrame extends JFrame {
                 s.image = ip.startsWith(dir) ? dir.relativize(ip).toString() : ip.toString();
             }
             if (flipY.isSelected()) {
-                BufferedImage bi = loadImage(src);
-                if (bi != null) TpsReader.flipY(s, bi.getHeight());
+                int h = imageHeight(src);
+                if (h >= 0) TpsReader.flipY(s, h);
                 else warnings.add("Image missing for " + src + "; Y not flipped");
             }
             out.add(s);

@@ -2,6 +2,7 @@ package landmarker;
 
 import landmarker.geom.Measure;
 import landmarker.geom.Resample;
+import landmarker.io.ImageInfo;
 import landmarker.io.TpsReader;
 import landmarker.io.TpsWriter;
 import landmarker.model.Curve;
@@ -10,6 +11,7 @@ import landmarker.model.Specimen;
 import landmarker.ui.ImageCanvas;
 import landmarker.ui.UndoManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.Transparency;
 import java.awt.color.ColorSpace;
@@ -17,8 +19,12 @@ import java.awt.image.BufferedImage;
 import java.awt.image.ComponentColorModel;
 import java.awt.image.DataBuffer;
 import java.awt.image.WritableRaster;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Hashtable;
 import java.util.List;
+import javax.imageio.ImageIO;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -246,5 +252,18 @@ class CoreTest {
         BufferedImage ok = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
         assertSame(ok, ImageCanvas.toFastImage(ok));
         assertNull(ImageCanvas.toFastImage(null));
+    }
+
+    @Test void imageHeightFromHeader(@TempDir Path dir) throws Exception {
+        for (String fmt : List.of("png", "tiff")) {
+            File f = dir.resolve("img." + fmt).toFile();
+            assertTrue(ImageIO.write(new BufferedImage(7, 5, BufferedImage.TYPE_3BYTE_BGR), fmt, f), fmt);
+            assertEquals(5, ImageInfo.height(f), fmt);
+        }
+        File notImage = dir.resolve("notes.txt").toFile();
+        Files.writeString(notImage.toPath(), "not an image");
+        assertEquals(-1, ImageInfo.height(notImage));
+        assertEquals(-1, ImageInfo.height(dir.resolve("missing.png").toFile()));
+        assertEquals(-1, ImageInfo.height(null));
     }
 }
