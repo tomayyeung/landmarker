@@ -170,4 +170,46 @@ class CoreTest {
         s.removeLandmarks(List.of(0, 2));
         assertEquals(List.of(new Point2D(10, 2), new Point2D(50, 50)), s.landmarks);
     }
+
+    @Test void undoTracksSavePoint() {
+        Specimen s = new Specimen();
+        UndoManager u = new UndoManager();
+        assertTrue(u.isAtSavePoint());
+
+        u.save(s); s.landmarks.add(new Point2D(1, 1));
+        assertFalse(u.isAtSavePoint());
+        u.undo();
+        assertTrue(u.isAtSavePoint());           // back to the original state
+        u.redo();
+        assertFalse(u.isAtSavePoint());
+
+        u.markSaved();                            // saved with one landmark
+        u.save(s); s.landmarks.add(new Point2D(2, 2));
+        assertFalse(u.isAtSavePoint());
+        u.undo();
+        assertTrue(u.isAtSavePoint());
+        u.undo();
+        assertFalse(u.isAtSavePoint());           // before the save point
+        u.redo();
+        assertTrue(u.isAtSavePoint());
+
+        u.undo();                                 // edit from before the save point discards the redo branch...
+        u.save(s); s.landmarks.add(new Point2D(3, 3));
+        assertFalse(u.isAtSavePoint());
+        u.undo();
+        assertFalse(u.isAtSavePoint());           // ...so the saved state can't be reached again
+    }
+
+    @Test void clearForgetsHistoryAndCountsAsSaved() {
+        Specimen s = new Specimen();
+        UndoManager u = new UndoManager();
+        u.save(s); s.landmarks.add(new Point2D(1, 1));
+        u.save(s); s.landmarks.add(new Point2D(2, 2));
+        u.undo();
+        u.clear();
+        assertTrue(u.isAtSavePoint());
+        assertNull(u.undo());
+        assertNull(u.redo());
+        assertEquals(1, s.landmarks.size());
+    }
 }

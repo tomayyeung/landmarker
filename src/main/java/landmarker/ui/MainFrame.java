@@ -40,7 +40,9 @@ public class MainFrame extends JFrame {
     private final Map<Specimen, BufferedImage> images = new IdentityHashMap<>();
     private File tpsFile;
     private String units = "mm";
-    private boolean dirty, updatingFields, updatingLmList;
+    /** Unsaved changes that the undo history doesn't cover (ID/comment edits, specimens added/removed, scale applied to all). */
+    private boolean unsavedOther;
+    private boolean updatingFields, updatingLmList;
 
     public MainFrame() {
         super("Landmarker");
@@ -204,7 +206,7 @@ public class MainFrame extends JFrame {
 
     private void bind(JTextField f, Setter setter) {
         f.getDocument().addDocumentListener(new DocumentListener() {
-            void upd() { Specimen s = current(); if (s != null && !updatingFields) { setter.set(s, f.getText()); dirty = true; } }
+            void upd() { Specimen s = current(); if (s != null && !updatingFields) { setter.set(s, f.getText()); unsavedOther = true; } }
             public void insertUpdate(DocumentEvent e) { upd(); }
             public void removeUpdate(DocumentEvent e) { upd(); }
             public void changedUpdate(DocumentEvent e) { upd(); }
@@ -222,10 +224,15 @@ public class MainFrame extends JFrame {
     }
 
     /** Called after any change to the current specimen's geometry. */
-    void changed() { dirty = true; selectionChanged(); }
+    /**
+     * Refresh the panels and canvas after any change to the current specimen or the selection.
+     * Unsaved geometry changes are tracked by the undo history, so this doesn't mark the file unsaved.
+     */
+    void changed() { refreshInfo(); canvas.repaint(); }
 
-    /** Called when only the selection (or other view state) changed: refreshes the UI without marking the file unsaved. */
-    void selectionChanged() { refreshInfo(); canvas.repaint(); }
+    private boolean hasUnsavedChanges() { return unsavedOther || !undo.isAtSavePoint(); }
+
+    private void markSaved() { unsavedOther = false; undo.markSaved(); }
 
     private void refreshInfo() {
         Specimen s = current();
@@ -313,7 +320,7 @@ public class MainFrame extends JFrame {
                 + (others > 0 ? "\n" + others + " specimen(s) already have a different scale and will be overwritten." : "");
         if (JOptionPane.showConfirmDialog(this, msg, "Apply Scale", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         for (int i = 0; i < specimens.size(); i++) specimens.get(i).scale = s.scale;
-        dirty = true;
+        unsavedOther = true;
         status("Scale applied to all " + specimens.size() + " specimens (not undoable)");
     }
 
@@ -391,7 +398,7 @@ public class MainFrame extends JFrame {
                 JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         specimens.removeElement(s);
         imageFiles.remove(s); images.remove(s);
-        dirty = true;
+        unsavedOther = true;
         if (!specimens.isEmpty()) specimenList.setSelectedIndex(0);
     }
 
@@ -415,7 +422,7 @@ public class MainFrame extends JFrame {
             imageFiles.put(s, f.getAbsoluteFile());
             specimens.addElement(s);
         }
-        if (specimens.size() > first) { dirty = true; specimenList.setSelectedIndex(first); }
+        if (specimens.size() > first) { unsavedOther = true; specimenList.setSelectedIndex(first); }
     }
 
     private void openTps() {
@@ -429,6 +436,7 @@ public class MainFrame extends JFrame {
             TpsReader r = new TpsReader();
             List<Specimen> list = r.read(f.toPath());
             specimens.clear(); imageFiles.clear(); images.clear();
+            undo.clear();
             List<String> warnings = new ArrayList<>(new LinkedHashSet<>(r.warnings));
             File dir = f.getAbsoluteFile().getParentFile();
             for (Specimen s : list) {
@@ -445,7 +453,7 @@ public class MainFrame extends JFrame {
                 }
                 specimens.addElement(s);
             }
-            tpsFile = f; dirty = false;
+            tpsFile = f; markSaved();
             if (!specimens.isEmpty()) specimenList.setSelectedIndex(0);
             status("Loaded " + list.size() + " specimens from " + f.getName());
             if (!warnings.isEmpty()) JOptionPane.showMessageDialog(this, String.join("\n", warnings), "Warnings", JOptionPane.WARNING_MESSAGE);
@@ -490,7 +498,7 @@ public class MainFrame extends JFrame {
         }
         try {
             TpsWriter.write(f.toPath(), out);
-            tpsFile = f; dirty = false;
+            tpsFile = f; markSaved();
             status("Saved " + out.size() + " specimens to " + f.getName());
             if (!warnings.isEmpty()) JOptionPane.showMessageDialog(this, String.join("\n", warnings), "Warnings", JOptionPane.WARNING_MESSAGE);
             return true;
@@ -501,7 +509,7 @@ public class MainFrame extends JFrame {
     }
 
     private boolean confirmDiscard() {
-        if (!dirty) return true;
+        if (!hasUnsavedChanges()) return true;
         int r = JOptionPane.showConfirmDialog(this, "Save changes first?", "Unsaved changes", JOptionPane.YES_NO_CANCEL_OPTION);
         if (r == JOptionPane.YES_OPTION) return save(false);
         return r == JOptionPane.NO_OPTION;
