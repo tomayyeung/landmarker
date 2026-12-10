@@ -110,7 +110,30 @@ public class ImageCanvas extends JComponent {
         selectedLandmarks.removeIf(i -> i >= n);
     }
 
-    void clearPending() { pending.clear(); traceIdx.clear(); measureText = null; repaint(); }
+    void clearPending() { pending.clear(); traceIdx.clear(); measureText = null; app.refreshTools(); repaint(); }
+
+    /** Number of points placed so far for the curve, outline or trace being drawn (0 in other modes). */
+    int pendingCount() {
+        return switch (mode) {
+            case CURVE, OUTLINE -> pending.size();
+            case TRACE -> traceIdx.size();
+            default -> 0;
+        };
+    }
+
+    /** Remove the last control point (Curve/Outline) or traced landmark (Trace). Returns false if there was none. */
+    boolean removeLastPoint() {
+        List<?> pts = switch (mode) {
+            case CURVE, OUTLINE -> pending;
+            case TRACE -> traceIdx;
+            default -> List.of();
+        };
+        if (pts.isEmpty()) return false;
+        pts.remove(pts.size() - 1);
+        app.refreshTools();
+        repaint();
+        return true;
+    }
 
     public void fit() {
         if (image == null || getWidth() == 0) { zoom = 1; offX = offY = 0; repaint(); return; }
@@ -249,6 +272,7 @@ public class ImageCanvas extends JComponent {
                 if (hit >= 0 && !traceIdx.contains(hit)) traceIdx.add(hit);
             }
         }
+        app.refreshTools();
         repaint();
     }
 
@@ -363,10 +387,7 @@ public class ImageCanvas extends JComponent {
     }
 
     void deleteSelected() {
-        if (spec == null) return;
-        if (!pending.isEmpty() && (mode == Mode.CURVE || mode == Mode.OUTLINE)) {
-            pending.remove(pending.size() - 1); repaint(); return;
-        }
+        if (spec == null || removeLastPoint()) return;
         if (selectedCurve != null) {
             app.undo.save(spec);
             int min = selectedCurve.closed ? 3 : 2;
@@ -443,7 +464,8 @@ public class ImageCanvas extends JComponent {
                 + (total > added ? " (" + (total - added) + " duplicate(s) skipped)" : ""));
     }
 
-    private void finish() {
+    /** Generate the curve or outline being drawn (Curve, Outline and Trace modes). */
+    void finish() {
         if (spec == null) return;
         List<Point2D> ctrl;
         boolean closed;

@@ -10,6 +10,8 @@ import javax.imageio.ImageIO;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.event.ListDataEvent;
+import javax.swing.event.ListDataListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
 import java.awt.event.*;
@@ -32,6 +34,16 @@ public class MainFrame extends JFrame {
     private final JTextField idField = new JTextField(), commentField = new JTextField();
     private final JLabel scaleLabel = new JLabel("-");
     private final JButton applyScaleBtn = new JButton("Apply scale to all specimens");
+    private final JButton clearScaleBtn = new JButton("Clear scale");
+    private final JButton prevBtn = new JButton("◀ Previous"), nextBtn = new JButton("Next ▶");
+    /** Tools panel: each group is shown only when it applies to the current mode or specimen. */
+    private final JPanel toolsPanel = new JPanel() {
+        @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+    };
+    private JPanel drawingTools, selectionTools, curveTools;
+    private JButton finishBtn, removePointBtn, cancelDrawBtn;
+    private JButton selectAllBtn, duplicateBtn, deleteBtn, flipHBtn, flipVBtn;
+    private JButton convertCurveBtn, convertAllBtn;
     private final JTextArea infoArea = new JTextArea(6, 20);
     private final DefaultListModel<String> lmModel = new DefaultListModel<>();
     private final JList<String> lmList = new JList<>(lmModel);
@@ -57,9 +69,23 @@ public class MainFrame extends JFrame {
 
         specimenList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         specimenList.addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) showSelected(); });
-        JScrollPane left = new JScrollPane(specimenList);
+        JPanel left = new JPanel(new BorderLayout(0, 4));
         left.setPreferredSize(new Dimension(180, 0));
         left.setBorder(BorderFactory.createTitledBorder("Specimens"));
+        left.add(new JScrollPane(specimenList), BorderLayout.CENTER);
+        JPanel nav = new JPanel(new GridLayout(1, 2, 4, 0));
+        String mod = shortcutPrefix();
+        prevBtn.setToolTipText("Previous specimen (" + mod + "[)");
+        nextBtn.setToolTipText("Next specimen (" + mod + "])");
+        prevBtn.addActionListener(e -> step(-1));
+        nextBtn.addActionListener(e -> step(1));
+        nav.add(prevBtn); nav.add(nextBtn);
+        left.add(nav, BorderLayout.SOUTH);
+        specimens.addListDataListener(new ListDataListener() {
+            public void intervalAdded(ListDataEvent e) { refreshNav(); }
+            public void intervalRemoved(ListDataEvent e) { refreshNav(); }
+            public void contentsChanged(ListDataEvent e) { refreshNav(); }
+        });
 
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left,
                 new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, canvas, buildInfoPanel()));
@@ -112,7 +138,7 @@ public class MainFrame extends JFrame {
         edit.add(item("Convert All Curves to Landmarks (This Specimen)", null, e -> canvas.convertAllCurves()));
         edit.add(item("Convert All Curves to Landmarks (All Specimens)…", null, e -> convertAllSpecimens()));
         edit.addSeparator();
-        edit.add(item("Clear Scale", null, e -> { Specimen s = current(); if (s != null) { undo.save(s); s.scale = null; changed(); } }));
+        edit.add(item("Clear Scale", null, e -> clearScale()));
         edit.add(item("Apply Scale to All Specimens", null, e -> applyScaleToAll()));
         mb.add(edit);
 
@@ -153,7 +179,9 @@ public class MainFrame extends JFrame {
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
 
-        JPanel meta = new JPanel(new GridBagLayout());
+        JPanel meta = new JPanel(new GridBagLayout()) {
+            @Override public Dimension getMaximumSize() { return new Dimension(Integer.MAX_VALUE, getPreferredSize().height); }
+        };
         meta.setBorder(BorderFactory.createTitledBorder("Specimen"));
         GridBagConstraints c = new GridBagConstraints();
         c.fill = GridBagConstraints.HORIZONTAL; c.insets = new Insets(2, 2, 2, 2);
@@ -167,8 +195,13 @@ public class MainFrame extends JFrame {
         applyScaleBtn.setToolTipText("Copy this specimen's scale to every specimen in the project");
         applyScaleBtn.addActionListener(e -> applyScaleToAll());
         meta.add(applyScaleBtn, c);
+        c.gridy = 4;
+        clearScaleBtn.setToolTipText("Remove this specimen's scale");
+        clearScaleBtn.addActionListener(e -> clearScale());
+        meta.add(clearScaleBtn, c);
         bind(idField, (s, v) -> { s.id = v.isBlank() ? null : v; specimenList.repaint(); });
         bind(commentField, (s, v) -> s.comment = v.isBlank() ? null : v);
+        p.add(buildToolsPanel());
         p.add(meta);
 
         JPanel lm = new JPanel(new BorderLayout());
@@ -179,6 +212,7 @@ public class MainFrame extends JFrame {
                 canvas.selectLandmarks(Arrays.stream(lmList.getSelectedIndices()).boxed().toList());
                 canvas.clearCurveSelection();
                 refreshMeasurements();
+                refreshTools();
                 canvas.repaint();
             }
         });
@@ -202,6 +236,107 @@ public class MainFrame extends JFrame {
         p.add(info);
         p.setPreferredSize(new Dimension(280, 0));
         return p;
+    }
+
+    private JComponent buildToolsPanel() {
+        String mod = shortcutPrefix();
+        finishBtn = toolButton("Finish", "Generate semi-landmarks from the points placed (Enter)", canvas::finish);
+        removePointBtn = toolButton("Remove last point", "Remove the last point placed (Delete/Backspace)", canvas::removeLastPoint);
+        cancelDrawBtn = toolButton("Cancel", "Discard the points placed (Esc)", canvas::clearPending);
+        drawingTools = toolGroup("Drawing", row(finishBtn), row(removePointBtn, cancelDrawBtn));
+
+        selectAllBtn = toolButton("Select all", "Select every landmark (" + mod + "A)", canvas::selectAllLandmarks);
+        duplicateBtn = toolButton("Duplicate", "Copy the selected landmarks, slightly offset (" + mod + "D)", canvas::duplicateSelected);
+        deleteBtn = toolButton("Delete", "Delete the selection (Delete/Backspace)", canvas::deleteSelected);
+        flipHBtn = toolButton("Flip horizontal", "Mirror the selected landmarks left to right (Shift+H)", () -> canvas.flipSelected(true));
+        flipVBtn = toolButton("Flip vertical", "Mirror the selected landmarks top to bottom (Shift+V)", () -> canvas.flipSelected(false));
+        selectionTools = toolGroup("Selection", row(selectAllBtn), row(duplicateBtn, deleteBtn), row(flipHBtn, flipVBtn));
+
+        convertCurveBtn = toolButton("Convert selected to landmarks",
+                "Turn the selected curve or outline into regular landmarks (" + mod + "L)", canvas::convertSelectedCurve);
+        convertAllBtn = toolButton("Convert all to landmarks",
+                "Turn every curve and outline on this specimen into regular landmarks", canvas::convertAllCurves);
+        curveTools = toolGroup("Curves", row(convertCurveBtn), row(convertAllBtn));
+
+        toolsPanel.setLayout(new BoxLayout(toolsPanel, BoxLayout.Y_AXIS));
+        toolsPanel.setAlignmentX(Component.CENTER_ALIGNMENT);  // match the other panels, or BoxLayout misplaces it
+        toolsPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder("Tools"), BorderFactory.createEmptyBorder(0, 4, 4, 4)));
+        toolsPanel.add(drawingTools);
+        toolsPanel.add(selectionTools);
+        toolsPanel.add(curveTools);
+        refreshTools();
+        return toolsPanel;
+    }
+
+    /** A tool button that doesn't take keyboard focus away from the image. */
+    private JButton toolButton(String label, String tip, Runnable action) {
+        JButton b = new JButton(label);
+        b.setToolTipText(tip);
+        b.setFocusable(false);
+        b.addActionListener(e -> { action.run(); canvas.requestFocusInWindow(); });
+        return b;
+    }
+
+    private static JPanel row(JComponent... buttons) {
+        JPanel r = new JPanel(new GridLayout(1, buttons.length, 4, 0));
+        for (JComponent b : buttons) r.add(b);
+        r.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return r;
+    }
+
+    private static JPanel toolGroup(String title, JPanel... rows) {
+        JPanel g = new JPanel();
+        g.setLayout(new BoxLayout(g, BoxLayout.Y_AXIS));
+        g.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel label = new JLabel(title);
+        label.setFont(label.getFont().deriveFont(Font.BOLD, label.getFont().getSize2D() - 1));
+        label.setBorder(BorderFactory.createEmptyBorder(4, 0, 2, 0));
+        label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        g.add(label);
+        for (JPanel r : rows) { g.add(r); g.add(Box.createVerticalStrut(2)); }
+        return g;
+    }
+
+    /** "⌘" on macOS, "Ctrl+" elsewhere, for shortcut hints in tooltips. */
+    private static String shortcutPrefix() {
+        return Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx() == InputEvent.META_DOWN_MASK ? "⌘" : "Ctrl+";
+    }
+
+    /** Show the tool groups that apply to the current mode and specimen, and enable the buttons that can act. */
+    void refreshTools() {
+        if (drawingTools == null) return;  // panel not built yet
+        Specimen s = current();
+        Mode m = canvas.mode;
+        int nSel = canvas.selectedLandmarks.size();
+        boolean hasCurves = s != null && !(s.curves.isEmpty() && s.outlines.isEmpty());
+
+        drawingTools.setVisible(s != null && (m == Mode.CURVE || m == Mode.OUTLINE || m == Mode.TRACE));
+        int placed = canvas.pendingCount();
+        finishBtn.setEnabled(placed >= (m == Mode.OUTLINE ? 3 : 2));
+        removePointBtn.setEnabled(placed > 0);
+        cancelDrawBtn.setEnabled(placed > 0);
+
+        selectionTools.setVisible(s != null && (m == Mode.SELECT || m == Mode.LANDMARK));
+        selectAllBtn.setEnabled(s != null && !s.landmarks.isEmpty());
+        duplicateBtn.setEnabled(nSel > 0);
+        deleteBtn.setEnabled(nSel > 0 || canvas.selectedCurve != null);
+        flipHBtn.setEnabled(nSel >= 2);
+        flipVBtn.setEnabled(nSel >= 2);
+
+        curveTools.setVisible(hasCurves);
+        convertCurveBtn.setEnabled(canvas.selectedCurve != null);
+        convertAllBtn.setEnabled(hasCurves);
+
+        boolean any = drawingTools.isVisible() || selectionTools.isVisible() || curveTools.isVisible();
+        if (toolsPanel.isVisible() != any) toolsPanel.setVisible(any);
+        toolsPanel.revalidate();
+    }
+
+    private void refreshNav() {
+        int i = specimenList.getSelectedIndex();
+        prevBtn.setEnabled(i > 0);
+        nextBtn.setEnabled(i >= 0 && i < specimens.size() - 1);
     }
 
     private interface Setter { void set(Specimen s, String v); }
@@ -243,6 +378,8 @@ public class MainFrame extends JFrame {
         commentField.setText(s == null || s.comment == null ? "" : s.comment);
         updatingFields = false;
         applyScaleBtn.setEnabled(s != null && s.scale != null && specimens.size() > 1);
+        clearScaleBtn.setEnabled(s != null && s.scale != null);
+        refreshNav();
         scaleLabel.setText(s == null || s.scale == null ? "not set (pixels)" :
                 String.format(Locale.ROOT, "%.6g %s/px", s.scale, units));
 
@@ -256,6 +393,7 @@ public class MainFrame extends JFrame {
                 .filter(i -> i < lmModel.size()).mapToInt(Integer::intValue).toArray());
         updatingLmList = false;
         refreshMeasurements();
+        refreshTools();
     }
 
     private void refreshMeasurements() {
@@ -308,6 +446,15 @@ public class MainFrame extends JFrame {
         } catch (NumberFormatException ex) {
             JOptionPane.showMessageDialog(this, "Enter a positive number.");
         }
+    }
+
+    private void clearScale() {
+        Specimen s = current();
+        if (s == null || s.scale == null) { status("This specimen has no scale"); return; }
+        undo.save(s);
+        s.scale = null;
+        changed();
+        status("Scale cleared");
     }
 
     private void applyScaleToAll() {

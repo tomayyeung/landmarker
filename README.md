@@ -36,7 +36,7 @@ xattr -dr com.apple.quarantine /Applications/Landmarker.app
 
 1. **File → Open Images…** (`Cmd/Ctrl+O`) and pick one or more images. Each image becomes a specimen, with its ID taken from the file name.
 2. Pick a mode from the toolbar and digitize. The status bar shows a hint for the current mode.
-3. Optionally set a **Scale** on each specimen, or set it on one and use **Apply scale to all specimens**.
+3. Optionally set a **Scale** on each specimen, or set it on one and use **Apply scale to all specimens**. **Clear scale** below it removes the current specimen's scale.
 4. **File → Save TPS** (`Cmd/Ctrl+S`).
 
 To pick up where you left off, use **File → Open TPS…** (`Cmd/Ctrl+Shift+O`). Landmarker looks for each image at the path in its `IMAGE=` line. Relative paths are resolved from the TPS file's folder, and if the image still isn't found, Landmarker looks for a file with the same name in that folder.
@@ -53,13 +53,27 @@ Images can be any format Java can read: PNG, JPEG, BMP, GIF, TIFF and WBMP.
 | **Landmark** | Click empty space to add a landmark, or click an existing one to select and drag it. |
 | **Scale** | Click two points a known distance apart, then type the real length and units. Clicks snap to existing points. |
 | **Measure** | Click two points to measure the distance between them. Clicks snap to existing points. |
-| **Curve** | Click control points along an open curve, then press `Enter`. You'll be asked how many semi-landmarks to generate. |
+| **Curve** | Click control points along an open curve, then press `Enter` or click **Finish** in the Tools panel. You'll be asked how many semi-landmarks to generate. |
 | **Outline** | Same as Curve, but the shape is closed. |
-| **Trace LMs** | Click existing landmarks in order, then press `Enter` to fit a curve or outline through them. |
+| **Trace LMs** | Click existing landmarks in order, then press `Enter` or click **Finish** to fit a curve or outline through them. |
 
 Curves are smooth splines through your control points, resampled into evenly spaced semi-landmarks. Open curves are drawn in blue and outlines in orange. You can drag individual semi-landmarks afterwards in Select mode.
 
 The **Landmarks** panel lists every landmark with its coordinates. Select one and use ▲/▼ to renumber it.
+
+Use **◀ Previous** and **Next ▶** under the Specimens list to move between specimens.
+
+### Tools panel
+
+The **Tools** panel at the top right has buttons for the most common actions. It only shows the groups that apply to what you're doing, and greys out buttons that can't act on the current selection:
+
+| Group | Shown | Buttons |
+|---|---|---|
+| **Drawing** | In Curve, Outline and Trace LMs modes | **Finish** (`Enter`), **Remove last point** (`Delete`/`Backspace`), **Cancel** (`Esc`) |
+| **Selection** | In Select and Landmark modes | **Select all**, **Duplicate**, **Delete**, **Flip horizontal**, **Flip vertical** |
+| **Curves** | When the specimen has curves or outlines | **Convert selected to landmarks**, **Convert all to landmarks** |
+
+Every button does the same thing as its menu item or shortcut, which are described below. The panel is hidden when no group applies, for example in Scale or Measure mode on a specimen with no curves.
 
 ### Working with groups of landmarks
 
@@ -102,7 +116,7 @@ Use **Edit → Convert Selected Curve to Landmarks** (`Cmd/Ctrl+L`), or the "All
 | Pan | Right-drag, middle-drag or `Alt/Option`-drag |
 | Finish curve / outline / trace | `Enter` |
 | Cancel in-progress curve or measurement | `Esc` |
-| Delete selection (or last control point while drawing) | `Delete` / `Backspace` |
+| Delete selection (or last control point / traced landmark while drawing) | `Delete` / `Backspace` |
 
 The single-key shortcuts only work when the image area has focus, so click the image first if a key doesn't respond.
 
