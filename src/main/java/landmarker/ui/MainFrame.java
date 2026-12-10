@@ -1,5 +1,6 @@
 package landmarker.ui;
 
+import landmarker.AppInfo;
 import landmarker.geom.Measure;
 import landmarker.io.ImageInfo;
 import landmarker.io.ProjectIO;
@@ -151,6 +152,18 @@ public class MainFrame extends JFrame {
         view.add(item("Previous Specimen", KeyStroke.getKeyStroke(KeyEvent.VK_OPEN_BRACKET, mod), e -> step(-1)));
         view.add(item("Next Specimen", KeyStroke.getKeyStroke(KeyEvent.VK_CLOSE_BRACKET, mod), e -> step(1)));
         mb.add(view);
+
+        JMenu help = new JMenu("Help");
+        help.add(item("Landmarker Guide on GitHub", null, e -> Links.open(this, AppInfo.REPO_URL)));
+        // macOS puts About in the application menu; elsewhere it goes here.
+        boolean appMenuAbout = Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_ABOUT);
+        if (appMenuAbout) {
+            Desktop.getDesktop().setAboutHandler(e -> AboutDialog.show(this));
+        } else {
+            help.addSeparator();
+            help.add(item("About Landmarker", null, e -> AboutDialog.show(this)));
+        }
+        mb.add(help);
         return mb;
     }
 

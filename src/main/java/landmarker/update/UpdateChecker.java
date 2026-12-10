@@ -1,5 +1,7 @@
 package landmarker.update;
 
+import landmarker.AppInfo;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,9 +17,8 @@ import java.util.regex.Pattern;
  * Every failure (offline, rate-limited, unexpected reply) means "no update" rather than an error.
  */
 public final class UpdateChecker {
-    private static final String REPO = "tomayyeung/landmarker";
-    private static final URI LATEST_API = URI.create("https://api.github.com/repos/" + REPO + "/releases/latest");
-    private static final String RELEASE_PAGE = "https://github.com/" + REPO + "/releases/tag/";
+    private static final URI LATEST_API = URI.create("https://api.github.com/repos/" + AppInfo.REPO + "/releases/latest");
+    private static final String RELEASE_PAGE = AppInfo.REPO_URL + "/releases/tag/";
     private static final Pattern TAG_NAME = Pattern.compile("\"tag_name\"\\s*:\\s*\"([^\"\\\\]+)\"");
 
     /** A release newer than the running app. */
@@ -26,12 +27,11 @@ public final class UpdateChecker {
     private UpdateChecker() {}
 
     /**
-     * The running app's version, from the jar manifest that release builds stamp, or null for
-     * development builds (run from an IDE or a local {@code -SNAPSHOT} jar), which skip the check.
+     * The running app's version to compare with releases, or null for development builds
+     * (run from an IDE or a local {@code -SNAPSHOT} jar), which skip the check.
      */
     public static String currentVersion() {
-        String v = UpdateChecker.class.getPackage().getImplementationVersion();
-        return v == null || v.endsWith("-SNAPSHOT") ? null : v;
+        return AppInfo.isDevelopmentBuild() ? null : AppInfo.version();
     }
 
     /** Looks up the latest release in the background; completes empty unless it's newer than {@code current}. */
@@ -44,7 +44,7 @@ public final class UpdateChecker {
         HttpRequest req = HttpRequest.newBuilder(LATEST_API)
                 .timeout(Duration.ofSeconds(10))
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "Landmarker/" + current)
+                .header("User-Agent", AppInfo.NAME + "/" + current)
                 .GET().build();
         return client.sendAsync(req, HttpResponse.BodyHandlers.ofString())
                 .thenApply(r -> r.statusCode() == 200 ? newerRelease(r.body(), current) : Optional.<Release>empty())

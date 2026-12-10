@@ -1,5 +1,6 @@
 package landmarker.ui;
 
+import landmarker.AppInfo;
 import landmarker.update.UpdateChecker;
 
 import javax.swing.*;
@@ -21,7 +22,7 @@ class UpdateBanner extends JPanel {
 
         JButton download = new JButton("Download");
         download.setToolTipText("Open the release page in your browser");
-        download.addActionListener(e -> openPage());
+        download.addActionListener(e -> Links.open(this, page));
         JButton dismiss = new JButton("Dismiss");
         dismiss.setToolTipText("Hide this notice until the next launch");
         dismiss.addActionListener(e -> setVisible(false));
@@ -44,21 +45,8 @@ class UpdateBanner extends JPanel {
 
     private void show(UpdateChecker.Release release, String current) {
         page = release.page();
-        message.setText("Landmarker " + release.version() + " is available. You have " + current + ".");
+        message.setText(AppInfo.NAME + " " + release.version() + " is available. You have " + current + ".");
         setVisible(true);
         revalidate();
-    }
-
-    private void openPage() {
-        try {
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                Desktop.getDesktop().browse(page);
-                return;
-            }
-        } catch (Exception ignored) { /* fall through to showing the link */ }
-        JTextField link = new JTextField(page.toString());
-        link.setEditable(false);
-        JOptionPane.showMessageDialog(this, new Object[]{"Download the new version from:", link},
-                "Update Available", JOptionPane.INFORMATION_MESSAGE);
     }
 }
