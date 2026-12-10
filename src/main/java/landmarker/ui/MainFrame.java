@@ -143,7 +143,7 @@ public class MainFrame extends JFrame {
         mb.add(edit);
 
         JMenu view = new JMenu("View");
-        view.add(item("Fit to Window", KeyStroke.getKeyStroke(KeyEvent.VK_0, mod), e -> canvas.fit()));
+        view.add(item("Fit to Window", KeyStroke.getKeyStroke(KeyEvent.VK_F, mod), e -> canvas.fit()));
         view.add(item("Previous Specimen", KeyStroke.getKeyStroke(KeyEvent.VK_OPEN_BRACKET, mod), e -> step(-1)));
         view.add(item("Next Specimen", KeyStroke.getKeyStroke(KeyEvent.VK_CLOSE_BRACKET, mod), e -> step(1)));
         mb.add(view);

@@ -111,7 +111,7 @@ Use **Edit → Convert Selected Curve to Landmarks** (`Cmd/Ctrl+L`), or the "All
 | Duplicate selected landmarks | `Cmd/Ctrl+D` |
 | Flip selected landmarks horizontally / vertically | `Shift+H` / `Shift+V` |
 | Previous / next specimen | `Cmd/Ctrl+[` / `Cmd/Ctrl+]` |
-| Fit image to window | `F` or `Cmd/Ctrl+0` |
+| Fit image to window | `F` or `Cmd/Ctrl+F` |
 | Zoom in / out | Mouse wheel, `+` / `-` |
 | Pan | Right-drag, middle-drag or `Alt/Option`-drag |
 | Finish curve / outline / trace | `Enter` |
