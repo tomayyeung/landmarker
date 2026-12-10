@@ -222,7 +222,10 @@ public class MainFrame extends JFrame {
     }
 
     /** Called after any change to the current specimen's geometry. */
-    void changed() { dirty = true; refreshInfo(); canvas.repaint(); }
+    void changed() { dirty = true; selectionChanged(); }
+
+    /** Called when only the selection (or other view state) changed: refreshes the UI without marking the file unsaved. */
+    void selectionChanged() { refreshInfo(); canvas.repaint(); }
 
     private void refreshInfo() {
         Specimen s = current();

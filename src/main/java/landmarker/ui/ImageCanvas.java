@@ -101,7 +101,7 @@ public class ImageCanvas extends JComponent {
         clearCurveSelection();
         selectedLandmarks.clear();
         for (int i = 0; i < spec.landmarks.size(); i++) selectedLandmarks.add(i);
-        app.changed();
+        app.selectionChanged();
     }
 
     /** Drop selected indices that no longer exist (e.g. after undo). */
@@ -211,18 +211,19 @@ public class ImageCanvas extends JComponent {
                     clearLandmarkSelection(); clearCurveSelection();
                     startMarquee(e.getPoint());
                 }
-                app.changed();
+                app.selectionChanged();
             }
             case LANDMARK -> {
                 int hit = hitLandmark(ip);
                 if (hit >= 0) {
                     pressLandmark(hit, ip, false);
+                    app.selectionChanged();
                 } else {
                     app.undo.save(spec);
                     spec.landmarks.add(ip);
                     selectLandmark(spec.landmarks.size() - 1);
+                    app.changed();
                 }
-                app.changed();
             }
             case SCALE -> {
                 pending.add(snap(ip));
@@ -241,7 +242,7 @@ public class ImageCanvas extends JComponent {
                     measureText = app.formatLength(px);
                     app.status("Distance: " + measureText);
                 } else measureText = null;
-                app.changed();
+                app.selectionChanged();
             }
             case CURVE, OUTLINE -> pending.add(ip);
             case TRACE -> {
@@ -318,7 +319,7 @@ public class ImageCanvas extends JComponent {
             if (!sel.equals(selectedLandmarks)) {
                 clearCurveSelection();
                 selectLandmarks(sel);
-                app.changed();
+                app.selectionChanged();
             } else repaint();
         } else if (spec != null && (movingLandmarks || movingCurvePoint)) {
             if (!dragUndoSaved) { app.undo.save(spec); dragUndoSaved = true; }
@@ -341,7 +342,7 @@ public class ImageCanvas extends JComponent {
             // clicked (without dragging) a landmark inside a group: select just that one
             selectLandmark(collapseOnRelease);
             collapseOnRelease = -1;
-            app.changed();
+            app.selectionChanged();
         }
     }
 
