@@ -108,6 +108,24 @@ class ProjectIOTest {
         assertEquals(proj.resolve("moved.png").toFile(), files.get(p.specimens().get(2)), "found next to the TPS file");
     }
 
+    @Test void missingImageWarnsAndKeepsCoordinatesAndPath() throws Exception {
+        Path proj = dir.resolve("proj");
+        Files.createDirectories(proj);
+        Path tps = proj.resolve("project.tps");
+        String text = "LM=1\n10.000 90.000\nIMAGE=imgs/gone.png\nID=A\n\n"
+                + "LM=1\n1.000 2.000\nIMAGE=" + dir.resolve("other/gone.png").toAbsolutePath() + "\nID=B\n\n";
+        Files.writeString(tps, text);
+
+        ProjectIO.Loaded p = ProjectIO.load(tps, true);
+        assertEquals(List.of("Image missing for A; Y not flipped", "Image missing for B; Y not flipped"), p.warnings());
+        assertEquals(List.of(new Point2D(10, 90)), p.specimens().get(0).landmarks);
+
+        // e.g. a project opened on a computer without its images: saving it must not lose where they were
+        Path copy = proj.resolve("copy.tps");
+        assertEquals(p.warnings(), save(copy, p, true));
+        assertEquals(text, Files.readString(copy));
+    }
+
     @Test void saveWritesImagePathsRelativeToTheTpsFolder() throws Exception {
         Path proj = dir.resolve("proj");
         png(proj.resolve("a.png"), 10, 10);

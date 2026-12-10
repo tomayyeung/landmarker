@@ -1,0 +1,2 @@
+# Fixture bytes (BOM, CRLF, Windows-1252) must not be changed by line-ending conversion
+src/test/resources/tps/*.tps -text

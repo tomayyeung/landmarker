@@ -46,13 +46,14 @@ public final class ProjectIO {
     /**
      * The file an {@code IMAGE=} path refers to: absolute, or relative to the TPS file's folder. If that file
      * doesn't exist, a file with the same name in the TPS file's folder is used instead (for a project whose
-     * images were moved next to it).
+     * images were moved next to it). If neither exists, the original path is kept, so saving doesn't change it.
      */
     static File resolveImage(String image, File dir) {
         File f = new File(image);
         if (!f.isAbsolute()) f = new File(dir, image);
-        if (!f.isFile()) f = new File(dir, new File(image).getName());
-        return f;
+        if (f.isFile()) return f;
+        File byName = new File(dir, new File(image).getName());
+        return byName.isFile() ? byName : f;
     }
 
     /** Save, reading image heights from file headers. @return warnings for the user */
@@ -63,7 +64,8 @@ public final class ProjectIO {
 
     /**
      * Write the specimens to a TPS file, leaving the specimens themselves unchanged. {@code IMAGE=} paths are
-     * written relative to the TPS file's folder when the image is inside it, and absolute otherwise.
+     * written relative to the TPS file's folder (with {@code /} separators) when the image is inside it, and
+     * absolute otherwise.
      * @param imageHeight height in pixels of a specimen's image, or -1 if it can't be read
      * @return warnings for the user
      */
@@ -77,7 +79,8 @@ public final class ProjectIO {
             File img = imageFiles.get(src);
             if (img != null) {
                 Path ip = img.toPath().toAbsolutePath();
-                s.image = ip.startsWith(dir) ? dir.relativize(ip).toString() : ip.toString();
+                // '/' works on every OS, so a project saved on Windows still opens elsewhere
+                s.image = ip.startsWith(dir) ? dir.relativize(ip).toString().replace(File.separatorChar, '/') : ip.toString();
             }
             if (flipY) {
                 int h = imageHeight.applyAsInt(src);

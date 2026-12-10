@@ -5,6 +5,10 @@ import landmarker.model.Point2D;
 import landmarker.model.Specimen;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -17,11 +21,27 @@ import java.util.function.ToDoubleFunction;
 public final class TpsReader {
     public final List<String> warnings = new ArrayList<>();
 
-    public List<Specimen> read(Path p) throws IOException { return parse(Files.readAllLines(p)); }
+    public List<Specimen> read(Path p) throws IOException { return parse(decode(Files.readAllBytes(p)).lines().toList()); }
+
+    /**
+     * Text of a TPS file: UTF-8, or Windows-1252 if it isn't valid UTF-8, as tpsDig and other Windows
+     * programs often write accented names and comments that way.
+     */
+    static String decode(byte[] bytes) {
+        try {
+            return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException e) {
+            return new String(bytes, Charset.forName("windows-1252"));
+        }
+    }
 
     public List<Specimen> parse(List<String> raw) throws IOException {
         List<String> lines = new ArrayList<>();
-        for (String l : raw) if (!l.isBlank()) lines.add(l.strip());
+        for (String l : raw) {
+            // a byte order mark, which Windows editors put at the start of UTF-8 files, isn't whitespace to strip()
+            if (lines.isEmpty() && l.startsWith("\uFEFF")) l = l.substring(1);
+            if (!l.isBlank()) lines.add(l.strip());
+        }
         List<Specimen> out = new ArrayList<>();
         Specimen cur = null;
         int i = 0;
