@@ -41,7 +41,8 @@ public final class TpsWriter {
     }
 
     private static void pts(StringBuilder sb, List<Point2D> pts) {
-        for (Point2D p : pts) sb.append(String.format(Locale.ROOT, "%.3f %.3f%n", p.x(), p.y()));
+        // '\n' like every other line, not %n: that is "\r\n" on Windows, which left saved files with mixed line endings
+        for (Point2D p : pts) sb.append(String.format(Locale.ROOT, "%.3f %.3f", p.x(), p.y())).append('\n');
     }
 
     private static String num(double d) {
