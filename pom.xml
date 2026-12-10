@@ -4,7 +4,8 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>landmarker</groupId>
   <artifactId>landmarker</artifactId>
-  <version>1.0</version>
+  <!-- Set by the release workflow from the git tag (-Drevision=1.2.0); local builds are dev snapshots. -->
+  <version>${revision}</version>
   <name>Landmarker</name>
   <description>Desktop app for digitizing 2D landmarks and semi-landmarks on specimen images, saved as TPS files.</description>
   <url>https://github.com/tomayyeung/landmarker</url>
@@ -16,6 +17,7 @@
     </license>
   </licenses>
   <properties>
+    <revision>1.0-SNAPSHOT</revision>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
@@ -40,7 +42,13 @@
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.3.0</version>
         <configuration>
-          <archive><manifest><mainClass>landmarker.App</mainClass></manifest></archive>
+          <archive>
+            <manifest>
+              <mainClass>landmarker.App</mainClass>
+              <!-- Writes Implementation-Version, which the app reads to check for updates. -->
+              <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+            </manifest>
+          </archive>
         </configuration>
       </plugin>
     </plugins>

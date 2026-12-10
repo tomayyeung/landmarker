@@ -64,7 +64,11 @@ public class MainFrame extends JFrame {
             @Override public void windowClosing(WindowEvent e) { if (confirmDiscard()) System.exit(0); }
         });
         setJMenuBar(buildMenu());
-        add(buildToolbar(), BorderLayout.NORTH);
+        UpdateBanner updateBanner = new UpdateBanner();
+        JPanel top = new JPanel(new BorderLayout());
+        top.add(updateBanner, BorderLayout.NORTH);
+        top.add(buildToolbar(), BorderLayout.CENTER);
+        add(top, BorderLayout.NORTH);
 
         specimenList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         specimenList.addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) showSelected(); });
@@ -104,6 +108,7 @@ public class MainFrame extends JFrame {
         setSize(1300, 850);
         setLocationRelativeTo(null);
         status(Mode.LANDMARK.hint);
+        updateBanner.checkForUpdates();
     }
 
     // ---------- UI construction ----------

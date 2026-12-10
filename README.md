@@ -169,6 +169,8 @@ git push origin v1.2.0
 
 Tags with a suffix (like `v1.2.0-beta`) are published as pre-releases. You can also start the workflow by hand from the Actions tab to build the installers as downloadable artifacts without publishing a release.
 
+The tag sets the app's version (there's no version to bump in `pom.xml`). When the app starts, it checks GitHub's latest release, and if that's newer than the running version, it shows a notice with a link to download it. Pre-releases aren't announced, and builds made without a tag (from an IDE or a plain `mvn package`) skip the check.
+
 ## License
 
 [MIT](LICENSE)

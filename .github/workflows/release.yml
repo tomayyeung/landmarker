@@ -59,6 +59,9 @@ jobs:
           else
             VERSION="$(mvn -q -B help:evaluate -Dexpression=project.version -DforceStdout)"
           fi
+          # The full version (e.g. 1.2.0-beta) is stamped into the jar; the app compares it
+          # with the latest GitHub release to tell the user about updates.
+          echo "full=$VERSION" >> "$GITHUB_OUTPUT"
           # jpackage needs 1-3 numeric components (e.g. 1.2.0); drop suffixes like -beta.
           VERSION="$(echo "$VERSION" | sed -E 's/^([0-9]+(\.[0-9]+){0,2}).*/\1/')"
           if ! [[ "$VERSION" =~ ^[1-9][0-9]*(\.[0-9]+){0,2}$ ]]; then
@@ -69,7 +72,7 @@ jobs:
           echo "Packaging version $VERSION"
 
       - name: Build and test
-        run: mvn -B package
+        run: mvn -B package -Drevision="${{ steps.version.outputs.full }}"
 
       - name: Install WiX Toolset
         if: runner.os == 'Windows'
