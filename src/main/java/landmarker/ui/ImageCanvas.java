@@ -12,8 +12,12 @@ import java.awt.event.*;
 import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeSet;
 
 public class ImageCanvas extends JComponent {
     private final MainFrame app;
@@ -22,7 +26,8 @@ public class ImageCanvas extends JComponent {
     private double zoom = 1, offX = 0, offY = 0;
     Mode mode = Mode.LANDMARK;
 
-    int selectedLandmark = -1;
+    /** Indices of the selected landmarks. */
+    final TreeSet<Integer> selectedLandmarks = new TreeSet<>();
     Curve selectedCurve = null;
     /** Index of selected semi-landmark within selectedCurve, or -1 if the whole curve is selected. */
     int selectedCurvePoint = -1;
@@ -32,8 +37,20 @@ public class ImageCanvas extends JComponent {
     private String measureText;
 
     private Point dragStart; private double dragOffX, dragOffY;
-    private boolean panning, movingLandmark, movingCurvePoint, dragUndoSaved;
+    private boolean panning, movingLandmarks, movingCurvePoint, dragUndoSaved;
+    /** Image point where a landmark drag started, and the dragged landmarks' positions at that moment. */
+    private Point2D dragAnchor;
+    private final Map<Integer, Point2D> dragOrigins = new LinkedHashMap<>();
+    /** Landmark to select on its own if the press on it ends without a drag, or -1. */
+    private int collapseOnRelease = -1;
     private static final double HIT_PX = 8;
+    /** Screen distance (both x and y) between duplicated landmarks and their originals. */
+    private static final double DUPLICATE_OFFSET_PX = 15;
+    /** Screen padding around the selected landmarks' bounding box, so even a straight row of landmarks can be grabbed. */
+    private static final double BOX_PAD_PX = 10;
+    /** Box (marquee) selection in progress: screen corners, and the selection it adds to (non-empty for Shift-drag). */
+    private Point marqueeStart, marqueeEnd;
+    private final TreeSet<Integer> marqueeBase = new TreeSet<>();
 
     public ImageCanvas(MainFrame app) {
         this.app = app;
@@ -42,8 +59,14 @@ public class ImageCanvas extends JComponent {
         MouseAdapter m = new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e) { requestFocusInWindow(); pressed(e); }
             @Override public void mouseDragged(MouseEvent e) { dragged(e); }
-            @Override public void mouseReleased(MouseEvent e) { panning = false; movingLandmark = false; movingCurvePoint = false; }
-            @Override public void mouseMoved(MouseEvent e) { hover = toImage(e.getPoint()); app.showCursor(hover); repaint(); }
+            @Override public void mouseReleased(MouseEvent e) { released(); }
+            @Override public void mouseMoved(MouseEvent e) {
+                hover = toImage(e.getPoint()); app.showCursor(hover);
+                Rectangle2D box = selectionBox();
+                setCursor(Cursor.getPredefinedCursor(box != null && box.contains(e.getPoint())
+                        ? Cursor.MOVE_CURSOR : Cursor.DEFAULT_CURSOR));
+                repaint();
+            }
             @Override public void mouseWheelMoved(MouseWheelEvent e) {
                 double f = Math.pow(1.1, -e.getPreciseWheelRotation());
                 zoomAt(e.getPoint(), f);
@@ -57,7 +80,7 @@ public class ImageCanvas extends JComponent {
 
     public void setSpecimen(Specimen s, BufferedImage img) {
         spec = s; image = img;
-        selectedLandmark = -1; clearCurveSelection();
+        clearLandmarkSelection(); clearCurveSelection();
         clearPending();
         fit();
     }
@@ -65,6 +88,27 @@ public class ImageCanvas extends JComponent {
     public void setMode(Mode m) { mode = m; clearPending(); repaint(); }
 
     void clearCurveSelection() { selectedCurve = null; selectedCurvePoint = -1; }
+
+    void clearLandmarkSelection() { selectedLandmarks.clear(); }
+
+    /** Select just landmark i (or nothing if i < 0). */
+    void selectLandmark(int i) { selectLandmarks(i >= 0 ? List.of(i) : List.of()); }
+
+    void selectLandmarks(Collection<Integer> idx) { selectedLandmarks.clear(); selectedLandmarks.addAll(idx); }
+
+    void selectAllLandmarks() {
+        if (spec == null) return;
+        clearCurveSelection();
+        selectedLandmarks.clear();
+        for (int i = 0; i < spec.landmarks.size(); i++) selectedLandmarks.add(i);
+        app.changed();
+    }
+
+    /** Drop selected indices that no longer exist (e.g. after undo). */
+    void clampLandmarkSelection() {
+        int n = spec == null ? 0 : spec.landmarks.size();
+        selectedLandmarks.removeIf(i -> i >= n);
+    }
 
     void clearPending() { pending.clear(); traceIdx.clear(); measureText = null; repaint(); }
 
@@ -147,33 +191,38 @@ public class ImageCanvas extends JComponent {
         dragUndoSaved = false;
         switch (mode) {
             case SELECT -> {
+                boolean shift = e.isShiftDown();
                 int hit = hitLandmark(ip);
+                Rectangle2D box = selectionBox();
                 CurveHit ch;
                 Curve c;
                 if (hit >= 0) {
-                    selectedLandmark = hit; clearCurveSelection(); movingLandmark = true;
+                    pressLandmark(hit, ip, shift);
+                } else if (shift) {
+                    startMarquee(e.getPoint());  // Shift-drag adds a box of landmarks to the selection
+                } else if (box != null && box.contains(e.getPoint())) {
+                    startGroupDrag(ip);
                 } else if ((ch = hitCurvePoint(ip)) != null) {
-                    selectedLandmark = -1; selectedCurve = ch.curve; selectedCurvePoint = ch.index;
+                    clearLandmarkSelection(); selectedCurve = ch.curve; selectedCurvePoint = ch.index;
                     movingCurvePoint = true;
                 } else if ((c = hitCurve(ip)) != null) {
-                    selectedLandmark = -1; selectedCurve = c; selectedCurvePoint = -1;
+                    clearLandmarkSelection(); selectedCurve = c; selectedCurvePoint = -1;
                 } else {
-                    selectedLandmark = -1; clearCurveSelection();
+                    clearLandmarkSelection(); clearCurveSelection();
+                    startMarquee(e.getPoint());
                 }
                 app.changed();
             }
             case LANDMARK -> {
                 int hit = hitLandmark(ip);
                 if (hit >= 0) {
-                    selectedLandmark = hit;
-                    movingLandmark = true;
-                    app.changed();
+                    pressLandmark(hit, ip, false);
                 } else {
                     app.undo.save(spec);
                     spec.landmarks.add(ip);
-                    selectedLandmark = spec.landmarks.size() - 1;
-                    app.changed();
+                    selectLandmark(spec.landmarks.size() - 1);
                 }
+                app.changed();
             }
             case SCALE -> {
                 pending.add(snap(ip));
@@ -203,17 +252,95 @@ public class ImageCanvas extends JComponent {
         repaint();
     }
 
+    /**
+     * Mouse press on landmark {@code hit}. A plain press selects it (keeping the current selection
+     * if it is already part of it, so the group can be dragged); a toggle (Shift) press adds or removes it.
+     */
+    private void pressLandmark(int hit, Point2D ip, boolean toggle) {
+        clearCurveSelection();
+        if (toggle) {
+            if (selectedLandmarks.remove(hit)) return;
+            selectedLandmarks.add(hit);
+        } else if (!selectedLandmarks.contains(hit)) {
+            selectLandmark(hit);
+        } else if (selectedLandmarks.size() > 1) {
+            collapseOnRelease = hit;
+        }
+        startGroupDrag(ip);
+    }
+
+    /** Begin dragging all selected landmarks from image point ip. */
+    private void startGroupDrag(Point2D ip) {
+        movingLandmarks = true;
+        dragAnchor = ip;
+        dragOrigins.clear();
+        for (int i : selectedLandmarks) dragOrigins.put(i, spec.landmarks.get(i));
+    }
+
+    private void startMarquee(Point p) {
+        marqueeStart = marqueeEnd = p;
+        marqueeBase.clear();
+        marqueeBase.addAll(selectedLandmarks);
+    }
+
+    private Rectangle2D marqueeRect() {
+        return new Rectangle2D.Double(Math.min(marqueeStart.x, marqueeEnd.x), Math.min(marqueeStart.y, marqueeEnd.y),
+                Math.abs(marqueeEnd.x - marqueeStart.x), Math.abs(marqueeEnd.y - marqueeStart.y));
+    }
+
+    /** Screen-space bounding box of the selected landmarks (padded), or null unless 2+ are selected in Select mode. */
+    private Rectangle2D selectionBox() {
+        if (spec == null || mode != Mode.SELECT || selectedLandmarks.size() < 2) return null;
+        double x0 = Double.POSITIVE_INFINITY, y0 = Double.POSITIVE_INFINITY;
+        double x1 = Double.NEGATIVE_INFINITY, y1 = Double.NEGATIVE_INFINITY;
+        for (int i : selectedLandmarks) {
+            if (i >= spec.landmarks.size()) continue;
+            var p = toScreen(spec.landmarks.get(i));
+            x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y);
+            x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+        }
+        if (x0 > x1) return null;
+        return new Rectangle2D.Double(x0 - BOX_PAD_PX, y0 - BOX_PAD_PX,
+                x1 - x0 + 2 * BOX_PAD_PX, y1 - y0 + 2 * BOX_PAD_PX);
+    }
+
     private void dragged(MouseEvent e) {
         if (panning) {
             offX = dragOffX + (e.getX() - dragStart.x);
             offY = dragOffY + (e.getY() - dragStart.y);
             repaint();
-        } else if (spec != null && (movingLandmark || movingCurvePoint)) {
+        } else if (spec != null && marqueeStart != null) {
+            marqueeEnd = e.getPoint();
+            Rectangle2D r = marqueeRect();
+            TreeSet<Integer> sel = new TreeSet<>(marqueeBase);
+            for (int i = 0; i < spec.landmarks.size(); i++)
+                if (r.contains(toScreen(spec.landmarks.get(i)))) sel.add(i);
+            if (!sel.equals(selectedLandmarks)) {
+                clearCurveSelection();
+                selectLandmarks(sel);
+                app.changed();
+            } else repaint();
+        } else if (spec != null && (movingLandmarks || movingCurvePoint)) {
             if (!dragUndoSaved) { app.undo.save(spec); dragUndoSaved = true; }
             Point2D ip = toImage(e.getPoint());
-            if (movingLandmark && selectedLandmark >= 0) spec.landmarks.set(selectedLandmark, ip);
-            else if (movingCurvePoint && selectedCurve != null && selectedCurvePoint >= 0)
+            if (movingLandmarks) {
+                collapseOnRelease = -1;
+                double dx = ip.x() - dragAnchor.x(), dy = ip.y() - dragAnchor.y();
+                dragOrigins.forEach((i, p) -> spec.landmarks.set(i, new Point2D(p.x() + dx, p.y() + dy)));
+            } else if (selectedCurve != null && selectedCurvePoint >= 0)
                 selectedCurve.points.set(selectedCurvePoint, ip);
+            app.changed();
+        }
+    }
+
+    private void released() {
+        panning = false; movingLandmarks = false; movingCurvePoint = false;
+        dragOrigins.clear();
+        if (marqueeStart != null) { marqueeStart = marqueeEnd = null; repaint(); }
+        if (collapseOnRelease >= 0) {
+            // clicked (without dragging) a landmark inside a group: select just that one
+            selectLandmark(collapseOnRelease);
+            collapseOnRelease = -1;
             app.changed();
         }
     }
@@ -227,6 +354,8 @@ public class ImageCanvas extends JComponent {
                 deleteSelected();
             }
             case KeyEvent.VK_F -> fit();
+            case KeyEvent.VK_H -> { if (e.isShiftDown()) flipSelected(true); }
+            case KeyEvent.VK_V -> { if (e.isShiftDown()) flipSelected(false); }
             case KeyEvent.VK_EQUALS, KeyEvent.VK_PLUS -> zoomAt(new Point(getWidth() / 2, getHeight() / 2), 1.25);
             case KeyEvent.VK_MINUS -> zoomAt(new Point(getWidth() / 2, getHeight() / 2), 0.8);
             default -> {}
@@ -249,12 +378,39 @@ public class ImageCanvas extends JComponent {
                 clearCurveSelection();
             }
             app.changed();
-        } else if (selectedLandmark >= 0 && selectedLandmark < spec.landmarks.size()) {
+        } else if (!selectedLandmarks.isEmpty()) {
             app.undo.save(spec);
-            spec.landmarks.remove(selectedLandmark);
-            selectedLandmark = Math.min(selectedLandmark, spec.landmarks.size() - 1);
+            if (selectedLandmarks.size() == 1) {
+                int i = selectedLandmarks.first();
+                spec.landmarks.remove(i);
+                selectLandmark(Math.min(i, spec.landmarks.size() - 1));
+            } else {
+                spec.removeLandmarks(selectedLandmarks);
+                clearLandmarkSelection();
+            }
             app.changed();
         }
+    }
+
+    /** Copy the selected landmarks, slightly offset, and select the copies. */
+    void duplicateSelected() {
+        if (spec == null || selectedLandmarks.isEmpty()) { app.status("Select one or more landmarks to duplicate"); return; }
+        app.undo.save(spec);
+        double off = DUPLICATE_OFFSET_PX / zoom;
+        List<Integer> added = spec.duplicateLandmarks(selectedLandmarks, off, off);
+        clearCurveSelection();
+        selectLandmarks(added);
+        app.changed();
+        app.status("Duplicated " + added.size() + " landmark(s)");
+    }
+
+    /** Mirror the selected landmarks across the centre of their bounding box. */
+    void flipSelected(boolean horizontal) {
+        if (spec == null || selectedLandmarks.size() < 2) { app.status("Select two or more landmarks to flip"); return; }
+        app.undo.save(spec);
+        spec.flipLandmarks(selectedLandmarks, horizontal);
+        app.changed();
+        app.status("Flipped " + selectedLandmarks.size() + " landmarks " + (horizontal ? "horizontally" : "vertically"));
     }
 
     /** Turn the selected curve's/outline's semi-landmarks into real landmarks. */
@@ -281,7 +437,7 @@ public class ImageCanvas extends JComponent {
 
     private void afterConvert(int added, int total) {
         clearCurveSelection();
-        if (added > 0) selectedLandmark = spec.landmarks.size() - 1;
+        if (added > 0) selectLandmark(spec.landmarks.size() - 1);
         app.changed();
         app.status("Converted to " + added + " landmark(s)"
                 + (total > added ? " (" + (total - added) + " duplicate(s) skipped)" : ""));
@@ -336,10 +492,17 @@ public class ImageCanvas extends JComponent {
         for (Curve c : spec.curves) drawCurve(g, c, new Color(0, 200, 255));
         for (Curve c : spec.outlines) drawCurve(g, c, new Color(255, 160, 0));
 
+        Rectangle2D box = selectionBox();
+        if (box != null) {
+            g.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 1, new float[]{5, 4}, 0));
+            g.setColor(new Color(255, 255, 0, 30)); g.fill(box);
+            g.setColor(Color.YELLOW); g.draw(box);
+        }
+
         g.setFont(getFont().deriveFont(Font.BOLD, 12f));
         for (int i = 0; i < spec.landmarks.size(); i++) {
             var p = toScreen(spec.landmarks.get(i));
-            boolean sel = i == selectedLandmark && (mode == Mode.LANDMARK || mode == Mode.SELECT);
+            boolean sel = selectedLandmarks.contains(i) && (mode == Mode.LANDMARK || mode == Mode.SELECT);
             boolean traced = traceIdx.contains(i);
             g.setColor(Color.BLACK);
             g.fill(new Ellipse2D.Double(p.x - 6, p.y - 6, 12, 12));
@@ -358,6 +521,13 @@ public class ImageCanvas extends JComponent {
                 g.setColor(Color.WHITE); g.setStroke(new BasicStroke(1.5f));
                 g.draw(new Ellipse2D.Double(p.x - 9, p.y - 9, 18, 18));
             }
+        }
+
+        if (marqueeStart != null) {
+            Rectangle2D r = marqueeRect();
+            g.setStroke(new BasicStroke(1f));
+            g.setColor(new Color(255, 255, 255, 40)); g.fill(r);
+            g.setColor(Color.WHITE); g.draw(r);
         }
 
         // pending / in-progress geometry
@@ -407,7 +577,9 @@ public class ImageCanvas extends JComponent {
 
     /** Info text for the currently selected curve/outline. */
     String selectionInfo() {
-        if (selectedCurve == null || spec == null) return null;
+        if (spec == null) return null;
+        if (selectedCurve == null)
+            return selectedLandmarks.size() > 1 ? selectedLandmarks.size() + " landmarks\n" : null;
         List<Point2D> p = selectedCurve.points;
         StringBuilder sb = new StringBuilder();
         sb.append(selectedCurve.closed ? "Outline" : "Curve").append(" (").append(p.size()).append(" pts)\n");

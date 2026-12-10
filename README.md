@@ -3,6 +3,7 @@
 A desktop app for digitizing 2D landmarks on specimen images for geometric morphometrics. You place landmarks and semi-landmark curves on your images, and Landmarker saves them as TPS files that work with tools like [geomorph](https://cran.r-project.org/package=geomorph) and MorphoJ.
 
 - Place, drag, renumber and delete landmarks
+- Select several landmarks at once to move, duplicate, flip or delete them together
 - Draw smooth open curves or closed outlines and resample them into evenly spaced semi-landmarks
 - Turn semi-landmarks into regular landmarks
 - Set a scale from a known distance and measure lengths, perimeters and areas in real units
@@ -46,7 +47,7 @@ Images can be any format Java can read: PNG, JPEG, BMP, GIF, TIFF and WBMP.
 
 | Mode | What it does |
 |---|---|
-| **Select** | Click a landmark, semi-landmark or curve to select it, and drag points to move them. `Delete` removes the selected point; `Shift+Delete` removes the whole curve. |
+| **Select** | Click a landmark, semi-landmark or curve to select it, and drag points to move them. `Shift`-click, or drag a box on empty space, to select several landmarks. `Delete` removes the selected point or landmarks; `Shift+Delete` removes the whole curve. |
 | **Landmark** | Click empty space to add a landmark, or click an existing one to select and drag it. |
 | **Scale** | Click two points a known distance apart, then type the real length and units. Clicks snap to existing points. |
 | **Measure** | Click two points to measure the distance between them. Clicks snap to existing points. |
@@ -57,6 +58,22 @@ Images can be any format Java can read: PNG, JPEG, BMP, GIF, TIFF and WBMP.
 Curves are smooth splines through your control points, resampled into evenly spaced semi-landmarks. Open curves are drawn in blue and outlines in orange. You can drag individual semi-landmarks afterwards in Select mode.
 
 The **Landmarks** panel lists every landmark with its coordinates. Select one and use ▲/▼ to renumber it.
+
+### Working with groups of landmarks
+
+In Select mode, there are several ways to select more than one landmark:
+
+- `Shift`-click a landmark to add it to the selection, or `Shift`-click a selected one to remove it.
+- Drag a box starting on empty space to select every landmark inside it. Hold `Shift` while you start the drag to add them to the current selection instead.
+- **Edit → Select All Landmarks** (`Cmd/Ctrl+A`) selects every landmark.
+- `Cmd/Ctrl`-click or `Shift`-click rows in the Landmarks panel.
+
+When two or more landmarks are selected, a yellow box is drawn around them.
+
+- **Move:** drag any selected landmark, or drag from anywhere inside the box, and the whole group moves with it. A plain click on one landmark of the group, without dragging, selects just that one. To select a curve that's inside the box, click outside the box first to clear the selection.
+- **Duplicate:** **Edit → Duplicate Selected Landmarks** (`Cmd/Ctrl+D`) copies the group, places the copy slightly down and to the right, and selects the copy so you can drag it into place. The copies are added to the end of the landmark list in the same order as the originals.
+- **Flip:** `Shift+H` flips the group horizontally and `Shift+V` flips it vertically, mirrored across the centre of the group's bounding box. Landmark numbering doesn't change. These are also in the Edit menu.
+- **Delete:** `Delete` removes every selected landmark.
 
 The **Measurements** panel shows landmark count, path length, polygon perimeter and polygon area. When a curve is selected it also shows the curve's length, or the perimeter and area for an outline. Values are shown in real units once a scale is set, and in pixels before that.
 
@@ -72,6 +89,11 @@ Use **Edit → Convert Selected Curve to Landmarks** (`Cmd/Ctrl+L`), or the "All
 | Save / Save As | `Cmd/Ctrl+S` / `Cmd/Ctrl+Shift+S` |
 | Undo / Redo | `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` |
 | Convert selected curve to landmarks | `Cmd/Ctrl+L` |
+| Add/remove landmark from selection | `Shift`-click |
+| Box-select landmarks (add to selection) | Drag on empty space (`Shift`-drag) |
+| Select all landmarks | `Cmd/Ctrl+A` |
+| Duplicate selected landmarks | `Cmd/Ctrl+D` |
+| Flip selected landmarks horizontally / vertically | `Shift+H` / `Shift+V` |
 | Previous / next specimen | `Cmd/Ctrl+[` / `Cmd/Ctrl+]` |
 | Fit image to window | `F` or `Cmd/Ctrl+0` |
 | Zoom in / out | Mouse wheel, `+` / `-` |

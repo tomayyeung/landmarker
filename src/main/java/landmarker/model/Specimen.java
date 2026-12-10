@@ -1,7 +1,9 @@
 package landmarker.model;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.TreeSet;
 
 public class Specimen {
     public final List<Point2D> landmarks = new ArrayList<>();
@@ -55,6 +57,43 @@ public class Specimen {
         for (Curve c : new ArrayList<>(curves)) added += curveToLandmarks(c);
         for (Curve c : new ArrayList<>(outlines)) added += curveToLandmarks(c);
         return added;
+    }
+
+    /**
+     * Append copies of the given landmarks, in index order, offset by (dx, dy).
+     * @return indices of the new landmarks
+     */
+    public List<Integer> duplicateLandmarks(Collection<Integer> idx, double dx, double dy) {
+        List<Integer> out = new ArrayList<>();
+        for (int i : new TreeSet<>(idx)) {
+            Point2D p = landmarks.get(i);
+            landmarks.add(new Point2D(p.x() + dx, p.y() + dy));
+            out.add(landmarks.size() - 1);
+        }
+        return out;
+    }
+
+    /**
+     * Mirror the given landmarks across the centre of their bounding box:
+     * horizontally (left-right) or vertically (top-bottom). Numbering is unchanged.
+     */
+    public void flipLandmarks(Collection<Integer> idx, boolean horizontal) {
+        if (idx.isEmpty()) return;
+        double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
+        for (int i : idx) {
+            double v = horizontal ? landmarks.get(i).x() : landmarks.get(i).y();
+            min = Math.min(min, v); max = Math.max(max, v);
+        }
+        double sum = min + max;
+        for (int i : idx) {
+            Point2D p = landmarks.get(i);
+            landmarks.set(i, horizontal ? new Point2D(sum - p.x(), p.y()) : new Point2D(p.x(), sum - p.y()));
+        }
+    }
+
+    /** Remove the given landmarks; later landmarks are renumbered. */
+    public void removeLandmarks(Collection<Integer> idx) {
+        for (int i : new TreeSet<>(idx).descendingSet()) landmarks.remove(i);
     }
 
     @Override public String toString() { return id != null ? id : (image != null ? image : "(unnamed)"); }

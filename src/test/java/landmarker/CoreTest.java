@@ -135,4 +135,39 @@ class CoreTest {
         TpsReader.flipY(s, 100);
         assertEquals(30, s.landmarks.get(0).y(), 1e-12);
     }
+
+    private static Specimen fourLandmarks() {
+        Specimen s = new Specimen();
+        s.landmarks.addAll(List.of(new Point2D(0, 0), new Point2D(10, 2), new Point2D(4, 8), new Point2D(50, 50)));
+        return s;
+    }
+
+    @Test void duplicateAppendsOffsetCopiesInIndexOrder() {
+        Specimen s = fourLandmarks();
+        List<Integer> added = s.duplicateLandmarks(List.of(2, 0), 5, 5);
+        assertEquals(List.of(4, 5), added);
+        assertEquals(6, s.landmarks.size());
+        assertEquals(new Point2D(5, 5), s.landmarks.get(4));
+        assertEquals(new Point2D(9, 13), s.landmarks.get(5));
+        assertEquals(new Point2D(0, 0), s.landmarks.get(0)); // originals untouched
+    }
+
+    @Test void flipMirrorsAcrossBoundingBoxCentre() {
+        Specimen s = fourLandmarks();
+        s.flipLandmarks(List.of(0, 1, 2), true);   // x range 0..10
+        assertEquals(new Point2D(10, 0), s.landmarks.get(0));
+        assertEquals(new Point2D(0, 2), s.landmarks.get(1));
+        assertEquals(new Point2D(6, 8), s.landmarks.get(2));
+        assertEquals(new Point2D(50, 50), s.landmarks.get(3));
+        s.flipLandmarks(List.of(0, 1, 2), false);  // y range 0..8
+        assertEquals(new Point2D(10, 8), s.landmarks.get(0));
+        assertEquals(new Point2D(0, 6), s.landmarks.get(1));
+        assertEquals(new Point2D(6, 0), s.landmarks.get(2));
+    }
+
+    @Test void removeLandmarksRenumbersTheRest() {
+        Specimen s = fourLandmarks();
+        s.removeLandmarks(List.of(0, 2));
+        assertEquals(List.of(new Point2D(10, 2), new Point2D(50, 50)), s.landmarks);
+    }
 }

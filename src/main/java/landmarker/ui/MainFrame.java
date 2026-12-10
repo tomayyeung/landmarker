@@ -40,7 +40,7 @@ public class MainFrame extends JFrame {
     private final Map<Specimen, BufferedImage> images = new IdentityHashMap<>();
     private File tpsFile;
     private String units = "mm";
-    private boolean dirty, updatingFields;
+    private boolean dirty, updatingFields, updatingLmList;
 
     public MainFrame() {
         super("Landmarker");
@@ -97,7 +97,12 @@ public class MainFrame extends JFrame {
         edit.add(item("Undo", KeyStroke.getKeyStroke(KeyEvent.VK_Z, mod), e -> doUndo(false)));
         edit.add(item("Redo", KeyStroke.getKeyStroke(KeyEvent.VK_Z, mod | InputEvent.SHIFT_DOWN_MASK), e -> doUndo(true)));
         edit.addSeparator();
+        edit.add(item("Select All Landmarks", KeyStroke.getKeyStroke(KeyEvent.VK_A, mod), e -> canvas.selectAllLandmarks()));
         edit.add(item("Delete Selected", null, e -> canvas.deleteSelected()));
+        edit.add(item("Duplicate Selected Landmarks", KeyStroke.getKeyStroke(KeyEvent.VK_D, mod), e -> canvas.duplicateSelected()));
+        // Shift+H / Shift+V are handled by the canvas: as menu accelerators they would also fire while typing in text fields
+        edit.add(item("Flip Selected Landmarks Horizontally (Shift+H)", null, e -> canvas.flipSelected(true)));
+        edit.add(item("Flip Selected Landmarks Vertically (Shift+V)", null, e -> canvas.flipSelected(false)));
         edit.addSeparator();
         edit.add(item("Convert Selected Curve to Landmarks", KeyStroke.getKeyStroke(KeyEvent.VK_L, mod), e -> canvas.convertSelectedCurve()));
         edit.add(item("Convert All Curves to Landmarks (This Specimen)", null, e -> canvas.convertAllCurves()));
@@ -166,8 +171,11 @@ public class MainFrame extends JFrame {
         lm.setBorder(BorderFactory.createTitledBorder("Landmarks"));
         lmList.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         lmList.addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting() && lmList.getSelectedIndex() >= 0) {
-                canvas.selectedLandmark = lmList.getSelectedIndex(); canvas.clearCurveSelection(); canvas.repaint();
+            if (!e.getValueIsAdjusting() && !updatingLmList && lmList.getSelectedIndex() >= 0) {
+                canvas.selectLandmarks(Arrays.stream(lmList.getSelectedIndices()).boxed().toList());
+                canvas.clearCurveSelection();
+                refreshMeasurements();
+                canvas.repaint();
             }
         });
         lm.add(new JScrollPane(lmList), BorderLayout.CENTER);
@@ -226,14 +234,20 @@ public class MainFrame extends JFrame {
         scaleLabel.setText(s == null || s.scale == null ? "not set (pixels)" :
                 String.format(Locale.ROOT, "%.6g %s/px", s.scale, units));
 
-        int sel = canvas.selectedLandmark;
+        updatingLmList = true;
         lmModel.clear();
         if (s != null) for (int i = 0; i < s.landmarks.size(); i++) {
             Point2D p = s.landmarks.get(i);
             lmModel.addElement(String.format(Locale.ROOT, "%3d  %8.1f %8.1f", i + 1, p.x(), p.y()));
         }
-        if (sel >= 0 && sel < lmModel.size()) lmList.setSelectedIndex(sel);
+        lmList.setSelectedIndices(canvas.selectedLandmarks.stream()
+                .filter(i -> i < lmModel.size()).mapToInt(Integer::intValue).toArray());
+        updatingLmList = false;
+        refreshMeasurements();
+    }
 
+    private void refreshMeasurements() {
+        Specimen s = current();
         StringBuilder sb = new StringBuilder();
         if (s != null) {
             sb.append("Landmarks: ").append(s.landmarks.size()).append('\n');
@@ -326,11 +340,12 @@ public class MainFrame extends JFrame {
 
     private void moveLandmark(int dir) {
         Specimen s = current();
+        if (canvas.selectedLandmarks.size() > 1) { status("Select a single landmark to renumber"); return; }
         int i = lmList.getSelectedIndex(), j = i + dir;
         if (s == null || i < 0 || j < 0 || j >= s.landmarks.size()) return;
         undo.save(s);
         Collections.swap(s.landmarks, i, j);
-        canvas.selectedLandmark = j;
+        canvas.selectLandmark(j);
         changed();
     }
 
@@ -339,7 +354,7 @@ public class MainFrame extends JFrame {
         if (s == null) { status("Nothing to " + (redo ? "redo" : "undo")); return; }
         if (s != current()) specimenList.setSelectedValue(s, true);
         canvas.clearCurveSelection();
-        canvas.selectedLandmark = Math.min(canvas.selectedLandmark, s.landmarks.size() - 1);
+        canvas.clampLandmarkSelection();
         changed();
     }
 
