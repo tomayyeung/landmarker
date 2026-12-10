@@ -143,7 +143,7 @@ COMMENT=left side
 
 - **Coordinates** are image pixels, written with 3 decimal places. **File → Flip Y on save/load** is on by default and puts the origin at the bottom-left of the image, matching tpsDig. Flipping needs the image height, so if an image can't be found its specimen is saved unflipped and you'll get a warning.
 - **`CURVES=` / `OUTLINES=`** store open and closed semi-landmark curves, each as a `POINTS=` block. If your analysis software doesn't read these tags, convert the curves to landmarks before saving.
-- **`IMAGE=`** is written relative to the TPS file if the image is in the same folder or a subfolder, and as an absolute path otherwise.
+- **`IMAGE=`** is written relative to the TPS file's folder (for example `../images/frog01.jpg`), so the project still opens after you move or share the whole folder. An image on a different drive than the TPS file is written as an absolute path.
 - **`SCALE=`** is real units per pixel, the same convention tpsDig and geomorph use. The unit name (for example `mm`) is only used for display and isn't saved in the file.
 - **On load:** `LM3=` files are accepted but their z coordinates are dropped, and unrecognized tags are ignored with a warning.
 

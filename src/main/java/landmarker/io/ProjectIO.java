@@ -4,12 +4,14 @@ import landmarker.model.Specimen;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.ToIntFunction;
 
 /**
@@ -64,8 +66,7 @@ public final class ProjectIO {
 
     /**
      * Write the specimens to a TPS file, leaving the specimens themselves unchanged. {@code IMAGE=} paths are
-     * written relative to the TPS file's folder (with {@code /} separators) when the image is inside it, and
-     * absolute otherwise.
+     * written as {@link #imagePath} gives them.
      * @param imageHeight height in pixels of a specimen's image, or -1 if it can't be read
      * @return warnings for the user
      */
@@ -77,11 +78,7 @@ public final class ProjectIO {
         for (Specimen src : specimens) {
             Specimen s = src.copy();
             File img = imageFiles.get(src);
-            if (img != null) {
-                Path ip = img.toPath().toAbsolutePath();
-                // '/' works on every OS, so a project saved on Windows still opens elsewhere
-                s.image = ip.startsWith(dir) ? dir.relativize(ip).toString().replace(File.separatorChar, '/') : ip.toString();
-            }
+            if (img != null) s.image = imagePath(dir, img);
             if (flipY) {
                 int h = imageHeight.applyAsInt(src);
                 if (h >= 0) TpsReader.flipY(s, h);
@@ -91,5 +88,26 @@ public final class ProjectIO {
         }
         TpsWriter.write(tps, out);
         return warnings;
+    }
+
+    /**
+     * The {@code IMAGE=} path for {@code img} in a TPS file saved in {@code dir}: relative to {@code dir}, going up
+     * with {@code ..} if needed, so the project still opens after its folder is moved or shared. Separators are
+     * {@code /}, which work on every OS. An image on a different drive than {@code dir} (another Windows drive
+     * letter, or a separately mounted disk such as a USB drive) gets its absolute path instead.
+     */
+    static String imagePath(Path dir, File img) {
+        Path d = dir.toAbsolutePath().normalize(), i = img.toPath().toAbsolutePath().normalize();
+        if (!Objects.equals(d.getRoot(), i.getRoot()) || !sameFileStore(d, i)) return i.toString();
+        return d.relativize(i).toString().replace(File.separatorChar, '/');
+    }
+
+    /** False only if both paths exist and are on different file systems. A missing image counts as the same one. */
+    private static boolean sameFileStore(Path a, Path b) {
+        try {
+            return Files.getFileStore(a).equals(Files.getFileStore(b));
+        } catch (IOException e) {
+            return true;
+        }
     }
 }

@@ -3,6 +3,8 @@ package landmarker.io;
 import landmarker.model.Point2D;
 import landmarker.model.Specimen;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
@@ -113,7 +115,7 @@ class ProjectIOTest {
         Files.createDirectories(proj);
         Path tps = proj.resolve("project.tps");
         String text = "LM=1\n10.000 90.000\nIMAGE=imgs/gone.png\nID=A\n\n"
-                + "LM=1\n1.000 2.000\nIMAGE=" + dir.resolve("other/gone.png").toAbsolutePath() + "\nID=B\n\n";
+                + "LM=1\n1.000 2.000\nIMAGE=../other/gone.png\nID=B\n\n";
         Files.writeString(tps, text);
 
         ProjectIO.Loaded p = ProjectIO.load(tps, true);
@@ -125,6 +127,8 @@ class ProjectIOTest {
         assertEquals(p.warnings(), save(copy, p, true));
         assertEquals(text, Files.readString(copy));
     }
+
+    private static Path normalized(File f) { return f.toPath().toAbsolutePath().normalize(); }
 
     @Test void saveWritesImagePathsRelativeToTheTpsFolder() throws Exception {
         Path proj = dir.resolve("proj");
@@ -141,8 +145,10 @@ class ProjectIOTest {
         Map<Path, List<String>> expected = Map.of(
                 proj.resolve("x.tps"), List.of("a.png", "imgs/b.png"),
                 dir.resolve("x.tps"), List.of("proj/a.png", "proj/imgs/b.png"),
-                proj.resolve("out/x.tps"), List.of(files.get(a).getPath(), files.get(b).getPath()));
+                proj.resolve("out/x.tps"), List.of("../a.png", "../imgs/b.png"),
+                dir.resolve("tps/x.tps"), List.of("../proj/a.png", "../proj/imgs/b.png"));
         Files.createDirectories(proj.resolve("out"));
+        Files.createDirectories(dir.resolve("tps"));
         for (var e : expected.entrySet()) {
             Path tps = e.getKey();
             ProjectIO.save(tps, List.of(a, b), files, false);
@@ -151,10 +157,32 @@ class ProjectIOTest {
             assertEquals(e.getValue(), written, tps.toString());
 
             ProjectIO.Loaded p = ProjectIO.load(tps, false);
-            assertEquals(files.get(a), p.imageFiles().get(p.specimens().get(0)), "reopened " + tps);
-            assertEquals(files.get(b), p.imageFiles().get(p.specimens().get(1)), "reopened " + tps);
+            assertEquals(normalized(files.get(a)), normalized(p.imageFiles().get(p.specimens().get(0))), "reopened " + tps);
+            assertEquals(normalized(files.get(b)), normalized(p.imageFiles().get(p.specimens().get(1))), "reopened " + tps);
         }
         assertEquals("a.png", a.image, "saving leaves the project unchanged");
+    }
+
+    /** A project whose images are in a sibling folder keeps a clean relative path through Save As. */
+    @Test void saveAsKeepsUpwardPathsRelative() throws Exception {
+        png(dir.resolve("imgs/a.png"), 10, 10);
+        Path tps = dir.resolve("proj/p.tps");
+        Files.createDirectories(dir.resolve("proj/sub"));
+        Files.writeString(tps, "LM=0\nIMAGE=../imgs/a.png\nID=A\n\n");
+        ProjectIO.Loaded p = ProjectIO.load(tps, false);
+        Path as = dir.resolve("proj/sub/as.tps");
+        save(as, p, false);
+        assertEquals("LM=0\nIMAGE=../../imgs/a.png\nID=A\n\n", Files.readString(as));
+    }
+
+    @Test void imagePathIsNormalized() {
+        assertEquals("../imgs/a.png", ProjectIO.imagePath(dir.resolve("proj"), dir.resolve("proj/../imgs/./a.png").toFile()));
+        assertEquals("a.png", ProjectIO.imagePath(dir.resolve("proj/sub/.."), dir.resolve("proj/a.png").toFile()));
+    }
+
+    /** No relative path leads from one Windows drive to another. */
+    @Test @EnabledOnOs(OS.WINDOWS) void imageOnAnotherDriveIsAbsolute() {
+        assertEquals("D:\\imgs\\a.png", ProjectIO.imagePath(Path.of("C:\\proj"), new File("D:\\imgs\\a.png")));
     }
 
     /** Opening a project must not decode every image (slow for big TIFFs): only each image's header is read. */
