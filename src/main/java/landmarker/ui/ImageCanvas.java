@@ -85,6 +85,27 @@ public class ImageCanvas extends JComponent {
         fit();
     }
 
+    /**
+     * Return {@code img} in a pixel format Java2D can draw quickly, converting it if needed.
+     * ImageIO decodes many files (e.g. uncompressed RGB TIFFs) as {@code TYPE_CUSTOM}, which has no
+     * accelerated drawing path: scaling one of those on every repaint is about 30x slower.
+     */
+    public static BufferedImage toFastImage(BufferedImage img) {
+        if (img == null) return null;
+        switch (img.getType()) {
+            case BufferedImage.TYPE_3BYTE_BGR, BufferedImage.TYPE_INT_RGB,
+                 BufferedImage.TYPE_INT_ARGB, BufferedImage.TYPE_INT_ARGB_PRE -> { return img; }
+            default -> {}
+        }
+        // 3 bytes per pixel keeps memory the same as a typical RGB file; keep alpha when there is any
+        int type = img.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB_PRE : BufferedImage.TYPE_3BYTE_BGR;
+        BufferedImage out = new BufferedImage(img.getWidth(), img.getHeight(), type);
+        Graphics2D g = out.createGraphics();
+        g.drawImage(img, 0, 0, null);
+        g.dispose();
+        return out;
+    }
+
     public void setMode(Mode m) { mode = m; clearPending(); repaint(); }
 
     void clearCurveSelection() { selectedCurve = null; selectedCurvePoint = -1; }

@@ -7,9 +7,17 @@ import landmarker.io.TpsWriter;
 import landmarker.model.Curve;
 import landmarker.model.Point2D;
 import landmarker.model.Specimen;
+import landmarker.ui.ImageCanvas;
 import landmarker.ui.UndoManager;
 import org.junit.jupiter.api.Test;
 
+import java.awt.Transparency;
+import java.awt.color.ColorSpace;
+import java.awt.image.BufferedImage;
+import java.awt.image.ComponentColorModel;
+import java.awt.image.DataBuffer;
+import java.awt.image.WritableRaster;
+import java.util.Hashtable;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -211,5 +219,32 @@ class CoreTest {
         assertNull(u.undo());
         assertNull(u.redo());
         assertEquals(1, s.landmarks.size());
+    }
+
+    /** A TYPE_CUSTOM image like ImageIO returns for an uncompressed RGB (or RGBA) TIFF. */
+    private static BufferedImage customImage(int bands) {
+        ComponentColorModel cm = new ComponentColorModel(ColorSpace.getInstance(ColorSpace.CS_sRGB), bands == 4,
+                false, bands == 4 ? Transparency.TRANSLUCENT : Transparency.OPAQUE, DataBuffer.TYPE_BYTE);
+        WritableRaster r = cm.createCompatibleWritableRaster(3, 2);
+        r.setPixel(1, 1, bands == 4 ? new int[]{10, 20, 30, 0} : new int[]{10, 20, 30});
+        BufferedImage img = new BufferedImage(cm, r, false, new Hashtable<>());
+        assertEquals(BufferedImage.TYPE_CUSTOM, img.getType());
+        return img;
+    }
+
+    @Test void fastImageConvertsCustomTypes() {
+        BufferedImage rgb = ImageCanvas.toFastImage(customImage(3));
+        assertEquals(BufferedImage.TYPE_3BYTE_BGR, rgb.getType());
+        assertEquals(3, rgb.getWidth());
+        assertEquals(2, rgb.getHeight());
+        assertEquals(0xFF0A141E, rgb.getRGB(1, 1));
+
+        BufferedImage rgba = ImageCanvas.toFastImage(customImage(4));
+        assertEquals(BufferedImage.TYPE_INT_ARGB_PRE, rgba.getType());
+        assertEquals(0, rgba.getRGB(1, 1) >>> 24, "transparent pixel stays transparent");
+
+        BufferedImage ok = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        assertSame(ok, ImageCanvas.toFastImage(ok));
+        assertNull(ImageCanvas.toFastImage(null));
     }
 }

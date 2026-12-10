@@ -534,7 +534,7 @@ public class MainFrame extends JFrame {
         File f = imageFiles.get(s);
         BufferedImage img = null;
         if (f != null && f.isFile()) {
-            try { img = ImageIO.read(f); } catch (IOException ex) { status("Could not read image: " + ex.getMessage()); }
+            try { img = ImageCanvas.toFastImage(ImageIO.read(f)); } catch (IOException ex) { status("Could not read image: " + ex.getMessage()); }
         }
         images.put(s, img);
         return img;
