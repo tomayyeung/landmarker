@@ -41,6 +41,8 @@ xattr -dr com.apple.quarantine /Applications/Landmarker.app
 
 To pick up where you left off, use **File → Open TPS…** (`Cmd/Ctrl+Shift+O`). Landmarker looks for each image at the path in its `IMAGE=` line. Relative paths are resolved from the TPS file's folder, and if the image still isn't found, Landmarker looks for a file with the same name in that folder.
 
+The Open and Save dialogs start in the last folder you opened from or saved to, even after you quit and relaunch Landmarker.
+
 Images can be any format Java can read: PNG, JPEG, BMP, GIF, TIFF and WBMP.
 
 ### Modes

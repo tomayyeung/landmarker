@@ -19,6 +19,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
+import java.util.prefs.BackingStoreException;
+import java.util.prefs.Preferences;
 
 public class MainFrame extends JFrame {
     final UndoManager undo = new UndoManager();
@@ -404,14 +406,30 @@ public class MainFrame extends JFrame {
 
     // ---------- Files ----------
 
-    private File lastDir = new File(System.getProperty("user.home"));
+    /** Folder file choosers open in; remembered across sessions. */
+    private File lastDir = loadWorkingDir();
+    private static final Preferences PREFS = Preferences.userNodeForPackage(MainFrame.class);
+    private static final String PREF_WORKING_DIR = "workingDir";
+
+    private static File loadWorkingDir() {
+        String saved = PREFS.get(PREF_WORKING_DIR, null);
+        if (saved != null && new File(saved).isDirectory()) return new File(saved);
+        return new File(System.getProperty("user.home"));
+    }
+
+    private void setWorkingDir(File dir) {
+        if (dir == null || !dir.isDirectory()) return;
+        lastDir = dir;
+        PREFS.put(PREF_WORKING_DIR, dir.getAbsolutePath());
+        try { PREFS.flush(); } catch (BackingStoreException ignored) { /* best effort: just not remembered next launch */ }
+    }
 
     private void openImages() {
         JFileChooser fc = new JFileChooser(lastDir);
         fc.setMultiSelectionEnabled(true);
         fc.setFileFilter(new FileNameExtensionFilter("Images", ImageIO.getReaderFileSuffixes()));
         if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        lastDir = fc.getCurrentDirectory();
+        setWorkingDir(fc.getCurrentDirectory());
         int first = specimens.size();
         for (File f : fc.getSelectedFiles()) {
             Specimen s = new Specimen();
@@ -430,7 +448,7 @@ public class MainFrame extends JFrame {
         JFileChooser fc = new JFileChooser(lastDir);
         fc.setFileFilter(new FileNameExtensionFilter("TPS files", "tps", "TPS", "txt"));
         if (fc.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        lastDir = fc.getCurrentDirectory();
+        setWorkingDir(fc.getCurrentDirectory());
         File f = fc.getSelectedFile();
         try {
             TpsReader r = new TpsReader();
@@ -478,6 +496,7 @@ public class MainFrame extends JFrame {
             if (!f.getName().toLowerCase(Locale.ROOT).endsWith(".tps")) f = new File(f.getPath() + ".tps");
             if (f.exists() && JOptionPane.showConfirmDialog(this, f.getName() + " exists. Overwrite?", "Save",
                     JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return false;
+            setWorkingDir(f.getAbsoluteFile().getParentFile());
         }
         Path dir = f.getAbsoluteFile().getParentFile().toPath();
         List<Specimen> out = new ArrayList<>();
