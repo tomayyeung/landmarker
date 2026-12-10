@@ -2,8 +2,7 @@ package landmarker.ui;
 
 import landmarker.geom.Measure;
 import landmarker.io.ImageInfo;
-import landmarker.io.TpsReader;
-import landmarker.io.TpsWriter;
+import landmarker.io.ProjectIO;
 import landmarker.model.Point2D;
 import landmarker.model.Specimen;
 
@@ -19,7 +18,6 @@ import java.awt.event.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 import java.util.prefs.BackingStoreException;
@@ -543,7 +541,7 @@ public class MainFrame extends JFrame {
 
     /**
      * Height in pixels of s's image, or -1 if it can't be read. Reads only the file's header (unless the
-     * image is already loaded), so flipping Y on open/save doesn't decode every image in the project.
+     * image is already loaded), so flipping Y on save doesn't decode every image in the project.
      */
     private int imageHeight(Specimen s) {
         BufferedImage loaded = images.get(s);
@@ -608,30 +606,16 @@ public class MainFrame extends JFrame {
         setWorkingDir(fc.getCurrentDirectory());
         File f = fc.getSelectedFile();
         try {
-            TpsReader r = new TpsReader();
-            List<Specimen> list = r.read(f.toPath());
+            ProjectIO.Loaded p = ProjectIO.load(f.toPath(), flipY.isSelected());
             specimens.clear(); imageFiles.clear(); images.clear();
             undo.clear();
-            List<String> warnings = new ArrayList<>(new LinkedHashSet<>(r.warnings));
-            File dir = f.getAbsoluteFile().getParentFile();
-            for (Specimen s : list) {
-                if (s.image != null) {
-                    File img = new File(s.image);
-                    if (!img.isAbsolute()) img = new File(dir, s.image);
-                    if (!img.isFile()) img = new File(dir, new File(s.image).getName());
-                    imageFiles.put(s, img);
-                }
-                if (flipY.isSelected()) {
-                    int h = imageHeight(s);
-                    if (h >= 0) TpsReader.flipY(s, h);
-                    else warnings.add("Image missing for " + s + "; Y not flipped");
-                }
-                specimens.addElement(s);
-            }
+            imageFiles.putAll(p.imageFiles());
+            p.specimens().forEach(specimens::addElement);
             tpsFile = f; markSaved();
             if (!specimens.isEmpty()) specimenList.setSelectedIndex(0);
-            status("Loaded " + list.size() + " specimens from " + f.getName());
-            if (!warnings.isEmpty()) JOptionPane.showMessageDialog(this, String.join("\n", warnings), "Warnings", JOptionPane.WARNING_MESSAGE);
+            status("Loaded " + p.specimens().size() + " specimens from " + f.getName());
+            if (!p.warnings().isEmpty())
+                JOptionPane.showMessageDialog(this, String.join("\n", p.warnings()), "Warnings", JOptionPane.WARNING_MESSAGE);
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(this, "Failed to read TPS: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
         }
@@ -655,27 +639,11 @@ public class MainFrame extends JFrame {
                     JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return false;
             setWorkingDir(f.getAbsoluteFile().getParentFile());
         }
-        Path dir = f.getAbsoluteFile().getParentFile().toPath();
-        List<Specimen> out = new ArrayList<>();
-        List<String> warnings = new ArrayList<>();
-        for (int i = 0; i < specimens.size(); i++) {
-            Specimen src = specimens.get(i), s = src.copy();
-            File img = imageFiles.get(src);
-            if (img != null) {
-                Path ip = img.toPath().toAbsolutePath();
-                s.image = ip.startsWith(dir) ? dir.relativize(ip).toString() : ip.toString();
-            }
-            if (flipY.isSelected()) {
-                int h = imageHeight(src);
-                if (h >= 0) TpsReader.flipY(s, h);
-                else warnings.add("Image missing for " + src + "; Y not flipped");
-            }
-            out.add(s);
-        }
         try {
-            TpsWriter.write(f.toPath(), out);
+            List<String> warnings = ProjectIO.save(f.toPath(), Collections.list(specimens.elements()), imageFiles,
+                    flipY.isSelected(), this::imageHeight);
             tpsFile = f; markSaved();
-            status("Saved " + out.size() + " specimens to " + f.getName());
+            status("Saved " + specimens.size() + " specimens to " + f.getName());
             if (!warnings.isEmpty()) JOptionPane.showMessageDialog(this, String.join("\n", warnings), "Warnings", JOptionPane.WARNING_MESSAGE);
             return true;
         } catch (IOException ex) {
